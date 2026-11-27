@@ -1,5 +1,6 @@
 import copy
 import os
+from typing import TYPE_CHECKING
 
 from ayon_core.pipeline import KnownPublishError, publish
 from ayon_core.lib import (
@@ -10,6 +11,9 @@ from ayon_core.lib import (
 from ayon_core.pipeline.colorspace import (
     get_ocio_config_colorspaces
 )
+
+if TYPE_CHECKING:
+    from ayon_core.pipeline.create import CreatedInstance
 
 
 def convert_to_tx(
@@ -118,7 +122,23 @@ class ExtractMakeTX(publish.Extractor,
     order = publish.Extractor.order - 0.099
 
     @classmethod
-    def instance_matches_plugin_families(cls, instance: "CreatedInstance"):  # noqa: F821
+    def instance_matches_plugin_families(cls, instance: "CreatedInstance"):
+        """Show the optional `Extract TX` toggle on Texture Set instances.
+
+        This override only influences which attributes are shown in the
+        Publisher UI, through `get_attr_defs_for_instance`. It does not
+        affect the `process()` method, which still only runs on the `image`
+        family instances.
+
+        It is needed because the creator instance the artist sees in the
+        Publisher is the `textureSet` instance, while `CollectTextureSet`
+        splits that instance into separate `image` family instances. Since
+        the texture set instance's own families are not `image`, the
+        default family check would hide the optional `active` toggle from
+        the artist completely. The `active` value is set on the texture set
+        instance and copied onto the split `image` instances, where
+        `is_active()` reads it.
+        """
         identifier = "io.openpype.creators.substancepainter.textureset"
         return instance.creator_identifier == identifier
 
