@@ -21,6 +21,22 @@ def cleanup_ayon_qt_widgets():
             substance_painter.ui.delete_ui_element(widget)
 
 
+def stop_ayon_event_hub():
+    """Stop the websocket thread started by the AYON tools.
+
+    Substance Painter keeps the GIL while shutting down and does not run
+    Python `atexit` callbacks, so a thread which is still alive on exit can
+    leave the process hanging.
+
+    """
+    try:
+        # Available since ayon-core 1.10.2
+        from ayon_core.tools.common_models.websocket import get_event_hub
+    except ImportError:
+        return
+    get_event_hub().stop()
+
+
 def start_plugin():
     from ayon_core.pipeline import install_host
     from ayon_substancepainter.api import SubstanceHost
@@ -30,6 +46,7 @@ def start_plugin():
 def close_plugin():
     from ayon_core.pipeline import uninstall_host
     cleanup_ayon_qt_widgets()
+    stop_ayon_event_hub()
     uninstall_host()
 
 
