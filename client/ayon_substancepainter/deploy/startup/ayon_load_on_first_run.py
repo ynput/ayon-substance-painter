@@ -54,3 +54,7 @@ def start_plugin():
 
     except Exception:
         log.error("Unable to auto-load AYON plug-in", exc_info=True)
+
+
+def close_plugin():
+    pass
