@@ -404,7 +404,9 @@ def get_parsed_export_maps(config, strip_texture_set=False):
         project: Workfile filename without extension
         mesh: Filename of the loaded mesh without extension
         textureSet: The texture set, e.g. "DefaultMaterial",
-        colorSpace: The color space, e.g. "ACES - ACEScg",
+        colorSpace: The color space, e.g. "ACES - ACEScg". For output maps
+            defined in the config's `exportPresets` it is reported by
+            Substance Painter even if the template has no `$colorSpace`.
         udim: The udim tile, e.g. "1001"
 
     2) Template output and filepath
@@ -420,9 +422,10 @@ def get_parsed_export_maps(config, strip_texture_set=False):
 
     """
     # Import is here to avoid recursive lib <-> colorspace imports
-    from .colorspace import get_project_channel_data
+    from .colorspace import get_project_channel_data, get_export_colorspaces
 
     outputs = substance_painter.export.list_project_textures(config)
+    output_colorspaces = get_export_colorspaces(config)
     templates = get_export_templates(config, strip_folder=False)
 
     # Get all color spaces set for the current project
@@ -489,9 +492,11 @@ def get_parsed_export_maps(config, strip_texture_set=False):
                 f"Filepath {filepath} must start with folder {export_path}"
             )
             filename = filepath[len(export_path):]
-            stack_results = get_stack_results(stack_results, template_regex,
-                                              filename, filepath,
-                                              strip_texture_set=strip_texture_set)
+            stack_results = get_stack_results(
+                stack_results, template_regex,
+                filename, filepath,
+                strip_texture_set=strip_texture_set,
+                colorspace=output_colorspaces.get(filepath))
 
         result[key] = dict(stack_results)
     if strip_texture_set:
@@ -502,7 +507,8 @@ def get_parsed_export_maps(config, strip_texture_set=False):
 
 def get_stack_results(stack_results, template_regex,
                       filename, filepath,
-                      strip_texture_set=False):
+                      strip_texture_set=False,
+                      colorspace=None):
     """Function to get filename and filepath for parsed outputs
     """
     # Attempt to match the filename against each template
@@ -512,6 +518,8 @@ def get_stack_results(stack_results, template_regex,
             parsed = match.groupdict(default={})
             parsed["output"] = filename  # Add filename for convenience
             parsed["filepath"] = filepath  # Add filepath for convenience
+            if colorspace and not parsed.get("colorSpace"):
+                parsed["colorSpace"] = colorspace
             uv_tilename = parsed.get("uvTileName", "")
             if uv_tilename:
                 updated_key = (template, uv_tilename)
