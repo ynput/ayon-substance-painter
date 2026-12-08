@@ -21,9 +21,9 @@ class SubstancePainterSettings(BaseSettingsModel):
         title="Shelves"
     )
     create: CreatorsModel = SettingsField(
-        default_factory=DEFAULT_CREATOR_SETTINGS, title="Creators")
+        default_factory=CreatorsModel, title="Creators")
     load: LoadersModel = SettingsField(
-        default_factory=DEFAULT_LOADER_SETTINGS, title="Loaders")
+        default_factory=LoadersModel, title="Loaders")
     publish: PublishersModel = SettingsField(
         default_factory=PublishersModel, title="Publishers")
 
