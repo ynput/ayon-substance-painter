@@ -139,7 +139,10 @@ class ExtractMakeTX(publish.Extractor,
 
             colorspace: str = colorspace_data["colorspace"]
             ocio_config_path: str = colorspace_data["config"]["path"]
-            target_colorspace = self.get_target_colorspace(ocio_config_path)
+            roles = get_ocio_config_colorspaces(ocio_config_path)["roles"]
+            target_colorspace = roles["scene_linear"]["colorspace"]
+            if colorspace != roles.get("data", {}).get("colorspace"):
+                colorspace_data["colorspace"] = target_colorspace
 
             source_files = representation["files"]
             is_sequence = isinstance(source_files, (list, tuple))
@@ -181,7 +184,3 @@ class ExtractMakeTX(publish.Extractor,
                 "No .tx file conversions occurred. This may happen because"
                 " no representations were found with colorspace data."
             )
-
-    def get_target_colorspace(self, ocio_path: str) -> str:
-        ocio_colorspaces = get_ocio_config_colorspaces(ocio_path)
-        return ocio_colorspaces["roles"]["scene_linear"]["colorspace"]
