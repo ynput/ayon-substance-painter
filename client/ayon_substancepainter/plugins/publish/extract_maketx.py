@@ -184,4 +184,4 @@ class ExtractMakeTX(publish.Extractor,
 
     def get_target_colorspace(self, ocio_path: str) -> str:
         ocio_colorspaces = get_ocio_config_colorspaces(ocio_path)
-        return ocio_colorspaces["roles"]["rendering"]["colorspace"]
+        return ocio_colorspaces["roles"]["scene_linear"]["colorspace"]
