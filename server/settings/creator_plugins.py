@@ -33,7 +33,7 @@ class CreateTextureModel(BaseSettingsModel):
 
 
 class AutoCreateModel(BaseSettingsModel):
-    enabled: bool = SettingsField(title="Enabled")
+    enabled: bool = SettingsField(False, title="Enabled")
     active_on_create: bool = SettingsField(True, title="Active by default")
     default_variant: str = SettingsField("", title="Default Variant")
 

@@ -265,20 +265,17 @@ def _templates_to_regex(templates,
         # No colorspace support enabled
         colorspace_match = ""
 
-    tile_name_match = "|".join(tile_names) if tile_names else ""
-
     # Key to regex valid search values
     key_matches = {
         "$project": re.escape(_filename_no_ext(project)),
         "$mesh": re.escape(_filename_no_ext(mesh)),
         "$textureSet": re.escape(texture_set),
         "$colorSpace": colorspace_match,
-        "$udim": "([0-9]{4})"
+        "$udim": "([0-9]{4})",
+        # Added in Substance Painter 11.0.0. Unnamed tiles export an empty
+        # name, so an empty string must match too.
+        "$uvTileName": "|".join(tile_names),
     }
-
-    if tile_name_match:
-        # Added in Substance Painter 11.0.0
-        key_matches["$uvTileName"] = tile_name_match
 
     # Turn the templates into regexes
     regexes = {}
