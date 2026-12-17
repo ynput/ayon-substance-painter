@@ -35,6 +35,52 @@ def document_resolution_enum():
     ]
 
 
+def mesh_settings_enum():
+    return [
+        {"label": "None (Substance Painter default)", "value": "disabled"},
+        {"label": "USD", "value": "usd"},
+        {"label": "glTF", "value": "gltf"},
+    ]
+
+
+class UsdVariantModel(BaseSettingsModel):
+    _layout = "compact"
+    prim_path: str = SettingsField(
+        "", title="Prim Path",
+        description="Absolute primitive path, e.g. '/root/geo'.")
+    set_name: str = SettingsField("", title="Variant Set")
+    selection_name: str = SettingsField("", title="Variant Selection")
+
+
+class UsdMeshSettingsModel(BaseSettingsModel):
+    _layout = "expanded"
+    scope_name: str = SettingsField(
+        "/", title="Scope",
+        description=("Absolute primitive path to load, e.g. '/root/geo'. "
+                     "Use '/' to load the whole hierarchy."))
+    variants: list[UsdVariantModel] = SettingsField(
+        default_factory=list, title="Variants",
+        description="Variants selected when importing the USD file.")
+    subdivision_level: int = SettingsField(
+        1, title="Subdivision Level",
+        description=("Subdivision level applied to subdivision geometry. "
+                     "Set to 0 to disable subdivision."))
+    frame: int = SettingsField(
+        0, title="Frame",
+        description="Frame to import for animated USD files.")
+
+
+class GltfMeshSettingsModel(BaseSettingsModel):
+    _layout = "expanded"
+    invert_normal_maps: bool = SettingsField(
+        False, title="Invert Normal Maps",
+        description="Invert normal maps when importing the glTF file.")
+
+
+class NoMeshSettingsModel(BaseSettingsModel):
+    _layout = "compact"
+
+
 class ProjectTemplatesModel(BaseSettingsModel):
     _layout = "expanded"
     name: str = SettingsField("default", title="Template Name")
@@ -71,6 +117,27 @@ class ProjectTemplatesModel(BaseSettingsModel):
                      "(only relevant when loading into "
                      "existing project)")
     )
+    mesh_settings_type: str = SettingsField(
+        "disabled",
+        title="Mesh Settings",
+        description=("Format specific mesh settings applied when loading "
+                     "a mesh. Only the settings of the matching file "
+                     "format are used."),
+        enum_resolver=mesh_settings_enum,
+        conditionalEnum=True,
+    )
+    disabled: NoMeshSettingsModel = SettingsField(
+        default_factory=NoMeshSettingsModel,
+        title="None (Substance Painter default)",
+    )
+    usd: UsdMeshSettingsModel = SettingsField(
+        default_factory=UsdMeshSettingsModel,
+        title="USD Settings",
+    )
+    gltf: GltfMeshSettingsModel = SettingsField(
+        default_factory=GltfMeshSettingsModel,
+        title="glTF Settings",
+    )
 
 
 class ProjectTemplateSettingModel(BaseSettingsModel):
@@ -87,6 +154,22 @@ class LoadersModel(BaseSettingsModel):
     )
 
 
+def _default_mesh_settings():
+    return {
+        "mesh_settings_type": "disabled",
+        "disabled": {},
+        "usd": {
+            "scope_name": "/",
+            "variants": [],
+            "subdivision_level": 1,
+            "frame": 0,
+        },
+        "gltf": {
+            "invert_normal_maps": False,
+        },
+    }
+
+
 DEFAULT_LOADER_SETTINGS = {
     "SubstanceLoadProjectMesh": {
         "project_templates": [
@@ -97,7 +180,8 @@ DEFAULT_LOADER_SETTINGS = {
                 "normal_map_format": "NormalMapFormat.DirectX",
                 "project_workflow": "ProjectWorkflow.Default",
                 "tangent_space_mode": "TangentSpace.PerFragment",
-                "preserve_strokes": True
+                "preserve_strokes": True,
+                **_default_mesh_settings(),
             },
             {
                 "name": "2K(UV tile)",
@@ -106,7 +190,8 @@ DEFAULT_LOADER_SETTINGS = {
                 "normal_map_format": "NormalMapFormat.DirectX",
                 "project_workflow": "ProjectWorkflow.UVTile",
                 "tangent_space_mode": "TangentSpace.PerFragment",
-                "preserve_strokes": True
+                "preserve_strokes": True,
+                **_default_mesh_settings(),
             },
             {
                 "name": "4K(Custom)",
@@ -115,7 +200,8 @@ DEFAULT_LOADER_SETTINGS = {
                 "normal_map_format": "NormalMapFormat.OpenGL",
                 "project_workflow": "ProjectWorkflow.UVTile",
                 "tangent_space_mode": "TangentSpace.PerFragment",
-                "preserve_strokes": True
+                "preserve_strokes": True,
+                **_default_mesh_settings(),
             }
         ]
     }
