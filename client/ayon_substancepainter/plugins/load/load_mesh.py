@@ -1,10 +1,19 @@
 import copy
-from qtpy import QtWidgets, QtCore
+from qtpy import QtWidgets
 from ayon_core.pipeline import (
     load,
     get_representation_path,
 )
 from ayon_core.pipeline.load import LoadError
+from ayon_core.ui.components import (
+    AYButton,
+    AYCheckBox,
+    AYComboBox,
+    AYHBoxLayout,
+    AYLabel,
+    AYVBoxLayout,
+)
+from ayon_core.ui.style_types import get_ayon_style
 from ayon_substancepainter.api.pipeline import (
     imprint_container,
     set_container_metadata,
@@ -57,7 +66,8 @@ class SubstanceProjectConfigurationWindow(QtWidgets.QDialog):
     """
     def __init__(self, project_templates):
         super(SubstanceProjectConfigurationWindow, self).__init__()
-        self.setWindowFlags(self.windowFlags() | QtCore.Qt.FramelessWindowHint)
+        self.setWindowTitle("Substance Project Configuration")
+        self.setStyle(get_ayon_style())
 
         self.configuration = None
         self.template_names = [template["name"] for template
@@ -65,42 +75,39 @@ class SubstanceProjectConfigurationWindow(QtWidgets.QDialog):
         self.project_templates = project_templates
 
         self.widgets = {
-            "label": QtWidgets.QLabel(
+            "label": AYLabel(
                 "Select your template for project configuration"),
-            "template_options": QtWidgets.QComboBox(),
-            "import_cameras": QtWidgets.QCheckBox("Import Cameras"),
-            "preserve_strokes": QtWidgets.QCheckBox("Preserve Strokes"),
-            "clickbox": QtWidgets.QWidget(),
-            "combobox": QtWidgets.QWidget(),
-            "buttons": QtWidgets.QDialogButtonBox(
-                QtWidgets.QDialogButtonBox.Ok
-                | QtWidgets.QDialogButtonBox.Cancel)
+            "template_options": AYComboBox(
+                items=[{"text": name} for name in self.template_names]
+            ),
+            "import_cameras": AYCheckBox("Import Cameras"),
+            "preserve_strokes": AYCheckBox("Preserve Strokes"),
+            "ok_button": AYButton("Ok"),
+            "cancel_button": AYButton("Cancel"),
         }
-
-        self.widgets["template_options"].addItems(self.template_names)
 
         template_name = self.widgets["template_options"].currentText()
         self._update_to_match_template(template_name)
-        # Build clickboxes
-        layout = QtWidgets.QHBoxLayout(self.widgets["clickbox"])
-        layout.addWidget(self.widgets["import_cameras"])
-        layout.addWidget(self.widgets["preserve_strokes"])
-        # Build combobox
-        layout = QtWidgets.QHBoxLayout(self.widgets["combobox"])
-        layout.addWidget(self.widgets["template_options"])
-        # Build buttons
-        layout = QtWidgets.QHBoxLayout(self.widgets["buttons"])
-        # Build layout.
-        layout = QtWidgets.QVBoxLayout(self)
+
+        clickbox_layout = AYHBoxLayout()
+        clickbox_layout.addWidget(self.widgets["import_cameras"])
+        clickbox_layout.addWidget(self.widgets["preserve_strokes"])
+
+        buttons_layout = AYHBoxLayout()
+        buttons_layout.addStretch(1)
+        buttons_layout.addWidget(self.widgets["ok_button"])
+        buttons_layout.addWidget(self.widgets["cancel_button"])
+
+        layout = AYVBoxLayout(self)
         layout.addWidget(self.widgets["label"])
-        layout.addWidget(self.widgets["combobox"])
-        layout.addWidget(self.widgets["clickbox"])
-        layout.addWidget(self.widgets["buttons"])
+        layout.addWidget(self.widgets["template_options"])
+        layout.addLayout(clickbox_layout)
+        layout.addLayout(buttons_layout)
 
         self.widgets["template_options"].currentTextChanged.connect(
             self._update_to_match_template)
-        self.widgets["buttons"].accepted.connect(self.on_accept)
-        self.widgets["buttons"].rejected.connect(self.on_reject)
+        self.widgets["ok_button"].clicked.connect(self.on_accept)
+        self.widgets["cancel_button"].clicked.connect(self.on_reject)
 
     def on_accept(self):
         self.configuration = self.get_project_configuration()
