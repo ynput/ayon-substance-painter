@@ -765,7 +765,8 @@ def get_resource_export_preset(
             preset, or None for built-in presets which are not resources.
 
     """
-    export_preset_nice_name = get_export_presets().get(export_preset_url)
+    export_presets = get_export_presets()
+    export_preset_nice_name = export_presets[export_preset_name]
     resource_presets = substance_painter.export.list_resource_export_presets()
     return next(
         (
