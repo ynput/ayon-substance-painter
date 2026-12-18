@@ -752,12 +752,12 @@ def prompt_new_file_with_mesh(mesh_filepath):
 
 
 def get_resource_export_preset(
-    export_preset_url: str,
+    export_preset_name: str,
 ) -> substance_painter.export.ResourceExportPreset | None:
     """Return the resource export preset for an Output Template url.
 
     Args:
-        export_preset_url: Export preset url, as returned by
+        export_preset_name: Export preset url, as returned by
             `get_export_presets`.
 
     Returns:
