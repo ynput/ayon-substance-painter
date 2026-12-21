@@ -1,5 +1,6 @@
 import copy
 import os
+from typing import TYPE_CHECKING
 
 from ayon_core.pipeline import KnownPublishError, publish
 from ayon_core.lib import (
@@ -10,6 +11,9 @@ from ayon_core.lib import (
 from ayon_core.pipeline.colorspace import (
     get_ocio_config_colorspaces
 )
+
+if TYPE_CHECKING:
+    from ayon_core.pipeline.create import CreatedInstance
 
 
 def convert_to_tx(
@@ -112,8 +116,31 @@ class ExtractMakeTX(publish.Extractor,
     families = ["image"]
     settings_category = "substancepainter"
 
+    # Settings
+    optional = True
     # Run directly after textures export
     order = publish.Extractor.order - 0.099
+
+    @classmethod
+    def instance_matches_plugin_families(cls, instance: "CreatedInstance"):
+        """Show the optional `Extract TX` toggle on Texture Set instances.
+
+        This override only influences which attributes are shown in the
+        Publisher UI, through `get_attr_defs_for_instance`. It does not
+        affect the `process()` method, which still only runs on the `image`
+        family instances.
+
+        It is needed because the creator instance the artist sees in the
+        Publisher is the `textureSet` instance, while `CollectTextureSet`
+        splits that instance into separate `image` family instances. Since
+        the texture set instance's own families are not `image`, the
+        default family check would hide the optional `active` toggle from
+        the artist completely. The `active` value is set on the texture set
+        instance and copied onto the split `image` instances, where
+        `is_active()` reads it.
+        """
+        identifier = "io.openpype.creators.substancepainter.textureset"
+        return instance.creator_identifier == identifier
 
     def process(self, instance):
         if not self.is_active(instance.data):
@@ -139,7 +166,10 @@ class ExtractMakeTX(publish.Extractor,
 
             colorspace: str = colorspace_data["colorspace"]
             ocio_config_path: str = colorspace_data["config"]["path"]
-            target_colorspace = self.get_target_colorspace(ocio_config_path)
+            roles = get_ocio_config_colorspaces(ocio_config_path)["roles"]
+            target_colorspace = roles["scene_linear"]["colorspace"]
+            if colorspace != roles.get("data", {}).get("colorspace"):
+                colorspace_data["colorspace"] = target_colorspace
 
             source_files = representation["files"]
             is_sequence = isinstance(source_files, (list, tuple))
@@ -181,7 +211,3 @@ class ExtractMakeTX(publish.Extractor,
                 "No .tx file conversions occurred. This may happen because"
                 " no representations were found with colorspace data."
             )
-
-    def get_target_colorspace(self, ocio_path: str) -> str:
-        ocio_colorspaces = get_ocio_config_colorspaces(ocio_path)
-        return ocio_colorspaces["roles"]["rendering"]["colorspace"]

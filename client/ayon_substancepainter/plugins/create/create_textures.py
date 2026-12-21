@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """Creator plugin for creating textures."""
+from __future__ import annotations
+
 from ayon_core.pipeline import CreatedInstance, Creator, CreatorError
 from ayon_core.lib import (
     EnumDef,
     UILabelDef,
     NumberDef,
-    BoolDef
+    BoolDef,
+    AbstractAttrDef,
 )
 
 from ayon_substancepainter.api.pipeline import (
@@ -14,7 +17,10 @@ from ayon_substancepainter.api.pipeline import (
     set_instances,
     remove_instance
 )
-from ayon_substancepainter.api.lib import get_export_presets
+from ayon_substancepainter.api.lib import (
+    get_export_presets,
+    get_resource_export_preset
+)
 
 import substance_painter
 import substance_painter.project
@@ -132,14 +138,52 @@ class CreateTextures(Creator):
         self.create_context.creator_adds_instance(instance)
         return instance
 
-    def get_instance_attr_defs(self):
+    def register_callbacks(self):
+        self.create_context.add_value_changed_callback(self.on_values_changed)
+
+    def on_values_changed(self, event):
+        """Update the channel list when the Output Template changes."""
+        for instance_change in event["changes"]:
+            instance = instance_change["instance"]
+            if instance is None:
+                # Change is on context
+                continue
+
+            if instance["creator_identifier"] != self.identifier:
+                continue
+
+            changes = instance_change["changes"]
+            creator_changes = changes.get("creator_attributes", {})
+            if "exportPresetUrl" not in creator_changes:
+                continue
+
+            attr_defs = self.get_attr_defs_for_instance(instance)
+            instance.set_create_attr_defs(attr_defs)
+
+    def get_attr_defs_for_instance(
+        self,
+        instance: CreatedInstance,
+    ) -> list[AbstractAttrDef]:
+        creator_attributes = instance.data["creator_attributes"]
+        export_preset_url = creator_attributes.get("exportPresetUrl")
+        return self.get_instance_attr_defs(export_preset_url)
+
+    def get_export_channel_items(
+        self,
+        export_preset_url: str | None = None,
+    ) -> dict[str, str]:
+        """Return the channels the Output Template exports.
+
+        Built-in Output Templates are not resources, for those (or without
+        a template) all channels from the settings are listed.
+        """
         if self.channel_mapping:
-            export_channel_enum = {
+            channel_labels = {
                 item["value"]: item["name"]
                 for item in self.channel_mapping
             }
         else:
-            export_channel_enum = {
+            channel_labels = {
                 "BaseColor": "Base Color",
                 "Metallic": "Metallic",
                 "Roughness": "Roughness",
@@ -169,6 +213,33 @@ class CreateTextures(Creator):
                 "CoatSpecularLevel": "Coat Specular Level",
                 "CoatNormal": "Coat Normal",
             }
+
+        preset = None
+        if export_preset_url:
+            preset = get_resource_export_preset(export_preset_url)
+
+        # no preset -> use all channels from settings
+        if preset is None:
+            return channel_labels
+
+        # Substance stores the channel names in lowercase
+        labels_by_lower_name = {
+            name.lower(): label for name, label in channel_labels.items()
+        }
+
+        items = {}
+        for output_map in preset.list_output_maps():
+            for channel in output_map.get("channels", []):
+                name = channel.get("srcMapName")
+                if name:
+                    items[name] = labels_by_lower_name.get(name.lower(), name)
+        return items
+
+    def get_instance_attr_defs(
+        self,
+        export_preset_url: str | None = None,
+    ) -> list[AbstractAttrDef]:
+        export_channel_enum = self.get_export_channel_items(export_preset_url)
         export_texture_set_enum = {
             texture_set.name(): texture_set.name()
             for texture_set in substance_painter.textureset.all_texture_sets()
@@ -193,6 +264,10 @@ class CreateTextures(Creator):
                             "you want to export. If no sets are "
                             "are selected then all texture sets "
                             "will be exported."),
+            EnumDef("exportPresetUrl",
+                    items=get_export_presets(),
+                    label="Output Template",
+            ),
             EnumDef("exportChannel",
                     items=export_channel_enum,
                     multiselection=True,
@@ -201,10 +276,8 @@ class CreateTextures(Creator):
                     tooltip="Choose the channel which you "
                             "want to solely export. The value "
                             "is 'None' by default which exports "
-                            "all channels"),
-            EnumDef("exportPresetUrl",
-                    items=get_export_presets(),
-                    label="Output Template"),
+                            "all channels. Lists the channels "
+                            "of the Output Template."),
             BoolDef("allowSkippedMaps",
                     label="Allow Skipped Output Maps",
                     tooltip="When enabled this allows the publish to ignore "
@@ -277,8 +350,9 @@ class CreateTextures(Creator):
                       decimals=0,
                       default=16,
                       label="Dilation Distance"),
-            UILabelDef("*only used with "
-                       "'Dilation + <x>' padding"),
+            UILabelDef("*only used with 'Dilation + transparent', "
+                       "'Dilation + default background color' or "
+                       "'Dilation + diffusion' padding"),
         ]
 
     def get_pre_create_attr_defs(self):

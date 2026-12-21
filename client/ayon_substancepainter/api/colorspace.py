@@ -8,6 +8,8 @@ More information see:
   - https://substance3d.adobe.com/documentation/spdoc/color-management-with-opencolorio-225969419.html
 
 """  # noqa E501
+import copy
+
 import substance_painter.export
 
 from .lib import (
@@ -151,5 +153,55 @@ def get_project_channel_data():
         else:
             # Data channel (not color managed)
             colorspaces[key] = _get_colorspace(config)
+
+    return colorspaces
+
+
+def get_export_colorspaces(config):
+    """Return the color space of each texture an export config would write.
+
+    Substance Painter only exposes the color space of an output map through
+    the `$colorSpace` filename token. To not depend on the user's output
+    template containing that token, the outputs are listed once more with
+    the token prefixed to the filename of each output map defined in the
+    config's `exportPresets`. Output maps of presets not defined in the
+    config are not included.
+
+    Example output:
+    {
+        "/export/mesh_DefaultMaterial_BaseColor.1001.png": "ACES - ACEScg",
+        "/export/mesh_DefaultMaterial_Normal.1001.png": "Utility - Raw"
+    }
+
+    Arguments:
+        config (dict): Export config
+
+    Returns:
+        dict[str, str]: Color space per output filepath, with forward slashes.
+
+    """
+    separator = "__ayon_colorspace__"
+    export_path = config["exportPath"].replace("\\", "/")
+    if not export_path.endswith("/"):
+        export_path += "/"
+
+    query_config = copy.deepcopy(config)
+    for preset in query_config.get("exportPresets", []):
+        for output_map in preset["maps"]:
+            output_map["fileName"] = (
+                f"$colorSpace{separator}{output_map['fileName']}"
+            )
+
+    colorspaces = {}
+    outputs = substance_painter.export.list_project_textures(query_config)
+    for filepaths in outputs.values():
+        for filepath in filepaths:
+            filepath = filepath.replace("\\", "/")
+            if not filepath.startswith(export_path):
+                continue
+            filename = filepath[len(export_path):]
+            colorspace, sep, filename = filename.partition(separator)
+            if sep and colorspace:
+                colorspaces[export_path + filename] = colorspace
 
     return colorspaces

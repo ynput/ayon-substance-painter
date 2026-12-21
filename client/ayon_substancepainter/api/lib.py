@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import re
 import json
@@ -265,20 +267,17 @@ def _templates_to_regex(templates,
         # No colorspace support enabled
         colorspace_match = ""
 
-    tile_name_match = "|".join(tile_names) if tile_names else ""
-
     # Key to regex valid search values
     key_matches = {
         "$project": re.escape(_filename_no_ext(project)),
         "$mesh": re.escape(_filename_no_ext(mesh)),
         "$textureSet": re.escape(texture_set),
         "$colorSpace": colorspace_match,
-        "$udim": "([0-9]{4})"
+        "$udim": "([0-9]{4})",
+        # Added in Substance Painter 11.0.0. Unnamed tiles export an empty
+        # name, so an empty string must match too.
+        "$uvTileName": "|".join(tile_names),
     }
-
-    if tile_name_match:
-        # Added in Substance Painter 11.0.0
-        key_matches["$uvTileName"] = tile_name_match
 
     # Turn the templates into regexes
     regexes = {}
@@ -404,7 +403,9 @@ def get_parsed_export_maps(config, strip_texture_set=False):
         project: Workfile filename without extension
         mesh: Filename of the loaded mesh without extension
         textureSet: The texture set, e.g. "DefaultMaterial",
-        colorSpace: The color space, e.g. "ACES - ACEScg",
+        colorSpace: The color space, e.g. "ACES - ACEScg". For output maps
+            defined in the config's `exportPresets` it is reported by
+            Substance Painter even if the template has no `$colorSpace`.
         udim: The udim tile, e.g. "1001"
 
     2) Template output and filepath
@@ -420,9 +421,10 @@ def get_parsed_export_maps(config, strip_texture_set=False):
 
     """
     # Import is here to avoid recursive lib <-> colorspace imports
-    from .colorspace import get_project_channel_data
+    from .colorspace import get_project_channel_data, get_export_colorspaces
 
     outputs = substance_painter.export.list_project_textures(config)
+    output_colorspaces = get_export_colorspaces(config)
     templates = get_export_templates(config, strip_folder=False)
 
     # Get all color spaces set for the current project
@@ -489,9 +491,11 @@ def get_parsed_export_maps(config, strip_texture_set=False):
                 f"Filepath {filepath} must start with folder {export_path}"
             )
             filename = filepath[len(export_path):]
-            stack_results = get_stack_results(stack_results, template_regex,
-                                              filename, filepath,
-                                              strip_texture_set=strip_texture_set)
+            stack_results = get_stack_results(
+                stack_results, template_regex,
+                filename, filepath,
+                strip_texture_set=strip_texture_set,
+                colorspace=output_colorspaces.get(filepath))
 
         result[key] = dict(stack_results)
     if strip_texture_set:
@@ -502,7 +506,8 @@ def get_parsed_export_maps(config, strip_texture_set=False):
 
 def get_stack_results(stack_results, template_regex,
                       filename, filepath,
-                      strip_texture_set=False):
+                      strip_texture_set=False,
+                      colorspace=None):
     """Function to get filename and filepath for parsed outputs
     """
     # Attempt to match the filename against each template
@@ -512,6 +517,8 @@ def get_stack_results(stack_results, template_regex,
             parsed = match.groupdict(default={})
             parsed["output"] = filename  # Add filename for convenience
             parsed["filepath"] = filepath  # Add filepath for convenience
+            if colorspace and not parsed.get("colorSpace"):
+                parsed["colorSpace"] = colorspace
             uv_tilename = parsed.get("uvTileName", "")
             if uv_tilename:
                 updated_key = (template, uv_tilename)
@@ -744,6 +751,31 @@ def prompt_new_file_with_mesh(mesh_filepath):
     return project_mesh
 
 
+def get_resource_export_preset(
+    export_preset_name: str,
+) -> substance_painter.export.ResourceExportPreset | None:
+    """Return the resource export preset for an Output Template url.
+
+    Args:
+        export_preset_name: Export preset url, as returned by
+            `get_export_presets`.
+
+    Returns:
+        Optional[substance_painter.export.ResourceExportPreset]: The export
+            preset, or None for built-in presets which are not resources.
+
+    """
+    export_presets = get_export_presets()
+    export_preset_nice_name = export_presets[export_preset_name]
+    resource_presets = substance_painter.export.list_resource_export_presets()
+    return next(
+        (
+            preset for preset in resource_presets
+            if preset.resource_id.name == export_preset_nice_name
+        ), None
+    )
+
+
 def get_filtered_export_preset(export_preset_name, channel_type_names,
                                strip_texture_set=False):
     """Return export presets included with specific channels
@@ -758,15 +790,7 @@ def get_filtered_export_preset(export_preset_name, channel_type_names,
     Returns:
         dict: export preset data
     """
-    export_presets = get_export_presets()
-    export_preset_nice_name = export_presets[export_preset_name]
-    resource_presets = substance_painter.export.list_resource_export_presets()
-    preset = next(
-        (
-            preset for preset in resource_presets
-            if preset.resource_id.name == export_preset_nice_name
-        ), None
-    )
+    preset = get_resource_export_preset(export_preset_name)
     if preset is None:
         return {}
 

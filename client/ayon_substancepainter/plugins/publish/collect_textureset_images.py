@@ -22,7 +22,8 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
     label = "Collect Texture Set images"
     hosts = ["substancepainter"]
     families = ["textureSet"]
-    order = pyblish.api.CollectorOrder + 0.01
+    # Image instances must exist before context and anatomy collection.
+    order = pyblish.api.CollectorOrder - 0.49
 
     def process(self, instance):
 
