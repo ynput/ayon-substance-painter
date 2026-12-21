@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import re
 import json
@@ -749,6 +751,31 @@ def prompt_new_file_with_mesh(mesh_filepath):
     return project_mesh
 
 
+def get_resource_export_preset(
+    export_preset_name: str,
+) -> substance_painter.export.ResourceExportPreset | None:
+    """Return the resource export preset for an Output Template url.
+
+    Args:
+        export_preset_name: Export preset url, as returned by
+            `get_export_presets`.
+
+    Returns:
+        Optional[substance_painter.export.ResourceExportPreset]: The export
+            preset, or None for built-in presets which are not resources.
+
+    """
+    export_presets = get_export_presets()
+    export_preset_nice_name = export_presets[export_preset_name]
+    resource_presets = substance_painter.export.list_resource_export_presets()
+    return next(
+        (
+            preset for preset in resource_presets
+            if preset.resource_id.name == export_preset_nice_name
+        ), None
+    )
+
+
 def get_filtered_export_preset(export_preset_name, channel_type_names,
                                strip_texture_set=False):
     """Return export presets included with specific channels
@@ -763,15 +790,7 @@ def get_filtered_export_preset(export_preset_name, channel_type_names,
     Returns:
         dict: export preset data
     """
-    export_presets = get_export_presets()
-    export_preset_nice_name = export_presets[export_preset_name]
-    resource_presets = substance_painter.export.list_resource_export_presets()
-    preset = next(
-        (
-            preset for preset in resource_presets
-            if preset.resource_id.name == export_preset_nice_name
-        ), None
-    )
+    preset = get_resource_export_preset(export_preset_name)
     if preset is None:
         return {}
 
