@@ -82,7 +82,7 @@ class SubstanceProjectConfigurationWindow(QtWidgets.QDialog):
             ),
             "import_cameras": AYCheckBox("Import Cameras"),
             "preserve_strokes": AYCheckBox("Preserve Strokes"),
-            "ok_button": AYButton("Ok"),
+            "ok_button": AYButton("Ok", variant=AYButton.Variants.Filled),
             "cancel_button": AYButton("Cancel"),
         }
 
