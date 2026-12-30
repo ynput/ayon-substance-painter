@@ -9,7 +9,6 @@ More information see:
 
 """  # noqa E501
 import copy
-import os
 
 import substance_painter.export
 
@@ -72,6 +71,7 @@ def get_project_channel_data():
     }
 
     """
+    separator = "__ayon_colorspace__"
     config = {
         "exportPath": "/",
         "exportShaderParams": False,
@@ -83,9 +83,10 @@ def get_project_channel_data():
             # List of maps making up this export preset.
             "maps": [{
                 # Generate filename that contains just the colorspace and a
-                # placeholder character (for potential empty colorspace values)
-                # to get colorspace name from export file list
-                "fileName": "_$colorSpace",
+                # separator placeholder (for potential empty colorspace values
+                # or trailing UDIM suffixes) to get colorspace name from the
+                # export file list
+                "fileName": f"$colorSpace{separator}",
                 # List of source/destination defining which channels will
                 # make up the texture file.
                 "channels": [],
@@ -102,13 +103,12 @@ def get_project_channel_data():
     }
 
     def _get_colorspace(config_):
-        # Return the basename of the single output path we defined
+        # Return the colorspace prefix before the separator placeholder
         result = substance_painter.export.list_project_textures(config_)
-        path = next(iter(result.values()))[0]
-        stem = os.path.splitext(os.path.basename(path))[0]
+        path = next(iter(result.values()))[0].replace("\\", "/").lstrip("/")
+        colorspace, sep, _ = path.partition(separator)
         return {
-            # strip the starting `_` placeholder from our filename
-            "colorSpace": stem.removeprefix("_"),
+            "colorSpace": colorspace if sep else "",
         }
 
     # Query for each type of channel (color and data)

@@ -1,6 +1,6 @@
 import copy
-import functools
 import os
+import weakref
 
 import pyblish.api
 import ayon_api
@@ -16,19 +16,17 @@ from ayon_substancepainter.api.lib import (
 from ayon_core.pipeline.create import get_product_name
 
 
-@functools.lru_cache(maxsize=None)
-def _get_folder_by_path(project_name, folder_path):
-    return ayon_api.get_folder_by_path(project_name, folder_path)
+_CONTEXT_CACHE = {}
 
 
-@functools.lru_cache(maxsize=None)
-def _get_task_by_name(project_name, folder_id, task_name):
-    return ayon_api.get_task_by_name(project_name, folder_id, task_name)
-
-
-@functools.lru_cache(maxsize=1)
-def _get_project_channel_data():
-    return get_project_channel_data()
+def _get_context_cache(context):
+    key = id(context)
+    cache = _CONTEXT_CACHE.get(key)
+    if cache is None:
+        cache = {}
+        _CONTEXT_CACHE[key] = cache
+        weakref.finalize(context, _CONTEXT_CACHE.pop, key, None)
+    return cache
 
 
 class CollectTextureSet(pyblish.api.InstancePlugin):
@@ -45,29 +43,43 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
     def process(self, instance):
 
         context = instance.context
+        cache = _get_context_cache(context)
         config = self.get_export_config(instance)
+        create_context = context.data.get("create_context")
         project_name = context.data["projectName"]
         folder_path = instance.data["folderPath"]
         folder_entity = instance.data.get("folderEntity")
         if not folder_entity and folder_path:
-            folder_entity = _get_folder_by_path(project_name, folder_path)
+            if create_context is not None:
+                folder_entity = create_context.get_folder_entity(folder_path)
+            else:
+                folder_entity = ayon_api.get_folder_by_path(
+                    project_name, folder_path
+                )
             instance.data["folderEntity"] = folder_entity
 
         task_name = instance.data.get("task")
         task_entity = instance.data.get("taskEntity")
         if not task_entity and folder_entity and task_name:
-            task_entity = _get_task_by_name(
-                project_name, folder_entity["id"], task_name
-            )
+            if create_context is not None:
+                task_entity = create_context.get_task_entity(
+                    folder_path, task_name
+                )
+            else:
+                task_entity = ayon_api.get_task_by_name(
+                    project_name, folder_entity["id"], task_name
+                )
             instance.data["taskEntity"] = task_entity
 
         instance.data["exportConfig"] = config
         strip_texture_set = instance.data["creator_attributes"].get(
             "flattenTextureSets", False)
+        if "channel_data" not in cache:
+            cache["channel_data"] = get_project_channel_data()
         maps = get_parsed_export_maps(
             config,
             strip_texture_set,
-            channel_data=_get_project_channel_data(),
+            channel_data=cache["channel_data"],
         )
         # Let's break the instance into multiple instances to integrate
         # a product per generated texture or texture UDIM sequence

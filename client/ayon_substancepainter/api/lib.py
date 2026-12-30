@@ -442,6 +442,7 @@ def get_parsed_export_maps(config, strip_texture_set=False, channel_data=None):
         for data in channel_data.values()
         if data and data.get("colorSpace")
     }
+    project_colorspaces.update(output_colorspaces.values())
 
     # Get current project mesh path and project path to explicitly match
     # the $mesh and $project tokens
