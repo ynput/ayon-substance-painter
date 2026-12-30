@@ -1,4 +1,5 @@
 import copy
+import functools
 import os
 from typing import TYPE_CHECKING
 
@@ -16,12 +17,9 @@ if TYPE_CHECKING:
     from ayon_core.pipeline.create import CreatedInstance
 
 
-def _get_maketx_args():
-    """Return `maketx` CLI args or raise `PublishError` if unavailable."""
-    try:
-        return get_oiio_tool_args("maketx")
-    except ToolNotFoundError:
-        raise PublishError("OpenImageIO is not available on the machine")
+@functools.lru_cache(maxsize=None)
+def _get_ocio_config_colorspaces(ocio_config_path: str):
+    return get_ocio_config_colorspaces(ocio_config_path)
 
 
 def convert_to_tx(
@@ -31,7 +29,6 @@ def convert_to_tx(
     target_colorspace=None,
     staging_dir=None,
     log=None,
-    maketx_args=None,
 ):
     """Process the texture.
 
@@ -45,16 +42,17 @@ def convert_to_tx(
         target_colorspace (str): Target colorspace
         staging_dir (str): Output directory to write to.
         log (logging.Logger): Python logger.
-        maketx_args (list[str], optional): Pre-resolved `maketx` CLI args
-            from `get_oiio_tool_args("maketx")`.
 
     Returns:
         str: The resulting texture path.
 
     """
 
-    if maketx_args is None:
-        maketx_args = _get_maketx_args()
+    try:
+        maketx_args = get_oiio_tool_args("maketx")
+    except ToolNotFoundError:
+        raise PublishError(
+            "OpenImageIO is not available on the machine")
 
     # Define .tx filepath in staging if source file is not .tx
     fname, ext = os.path.splitext(os.path.basename(source))
@@ -174,26 +172,14 @@ class ExtractMakeTX(publish.Extractor,
                     "data.")
                 continue
 
-            context_data = instance.context.data
             colorspace: str = colorspace_data["colorspace"]
             ocio_config_path: str = colorspace_data["config"]["path"]
-            ocio_cache = context_data.setdefault(
-                "_ocio_config_colorspaces", {}
-            )
-            if ocio_config_path not in ocio_cache:
-                ocio_cache[ocio_config_path] = get_ocio_config_colorspaces(
-                    ocio_config_path
-                )
-            roles = ocio_cache[ocio_config_path]["roles"]
+            roles = _get_ocio_config_colorspaces(ocio_config_path)["roles"]
             target_colorspace = roles["scene_linear"]["colorspace"]
             is_data = colorspace == roles.get("data", {}).get("colorspace")
             if not is_data:
                 colorspace_data["colorspace"] = target_colorspace
             tx_ocio_config_path = None if is_data else ocio_config_path
-
-            if "_oiio_maketx_args" not in context_data:
-                context_data["_oiio_maketx_args"] = _get_maketx_args()
-            maketx_args = context_data["_oiio_maketx_args"]
 
             source_files = representation["files"]
             is_sequence = isinstance(source_files, (list, tuple))
@@ -214,7 +200,6 @@ class ExtractMakeTX(publish.Extractor,
                     target_colorspace=target_colorspace,
                     staging_dir=staging_dir,
                     log=self.log,
-                    maketx_args=maketx_args,
                 )
                 tx_filename = os.path.basename(tx_filepath)
                 tx_files.append(tx_filename)
