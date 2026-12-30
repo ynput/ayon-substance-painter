@@ -6,6 +6,7 @@ import ayon_api
 
 import substance_painter.textureset
 from ayon_core.pipeline import tempdir
+from ayon_substancepainter.api.colorspace import get_project_channel_data
 from ayon_substancepainter.api.lib import (
     get_parsed_export_maps,
     get_filtered_export_preset,
@@ -27,29 +28,54 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
 
     def process(self, instance):
 
+        context = instance.context
         config = self.get_export_config(instance)
-        project_name = instance.context.data["projectName"]
-        folder_entity = ayon_api.get_folder_by_path(
-            project_name,
-            instance.data["folderPath"]
-        )
+        project_name = context.data["projectName"]
+        folder_path = instance.data["folderPath"]
+        folder_cache = context.data.setdefault("_cached_folder_entities", {})
+        folder_key = (project_name, folder_path)
+        if folder_key not in folder_cache:
+            folder_cache[folder_key] = ayon_api.get_folder_by_path(
+                project_name, folder_path
+            )
+        folder_entity = folder_cache[folder_key]
         instance.data["folderEntity"] = folder_entity
+
         task_name = instance.data.get("task")
         task_entity = None
         if folder_entity and task_name:
-            task_entity = ayon_api.get_task_by_name(
-                project_name, folder_entity["id"], task_name
-            )
+            task_cache = context.data.setdefault("_cached_task_entities", {})
+            task_key = (project_name, folder_entity["id"], task_name)
+            if task_key not in task_cache:
+                task_cache[task_key] = ayon_api.get_task_by_name(
+                    project_name, folder_entity["id"], task_name
+                )
+            task_entity = task_cache[task_key]
             instance.data["taskEntity"] = task_entity
 
         instance.data["exportConfig"] = config
         strip_texture_set = instance.data["creator_attributes"].get(
             "flattenTextureSets", False)
-        maps = get_parsed_export_maps(config, strip_texture_set)
+        if "_sp_project_channel_data" not in context.data:
+            context.data["_sp_project_channel_data"] = (
+                get_project_channel_data()
+            )
+        maps = get_parsed_export_maps(
+            config,
+            strip_texture_set,
+            channel_data=context.data["_sp_project_channel_data"],
+        )
         # Let's break the instance into multiple instances to integrate
         # a product per generated texture or texture UDIM sequence
         for (texture_set_name, stack_name), template_maps in maps.items():
             self.log.info(f"Processing {texture_set_name}/{stack_name}")
+            texture_set = None
+            if not strip_texture_set:
+                texture_set = (
+                    substance_painter.textureset.TextureSet.from_name(
+                        texture_set_name
+                    )
+                )
             for (template, tilename), outputs in template_maps.items():
                 self.log.info(
                     f"Processing {template} with tile name {tilename}"
@@ -63,7 +89,8 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
                     texture_set_name=texture_set_name,
                     stack_name=stack_name,
                     uv_tile_name=tilename,
-                    strip_texture_set=strip_texture_set
+                    strip_texture_set=strip_texture_set,
+                    texture_set=texture_set,
                 )
 
     def create_image_instance(
@@ -76,7 +103,8 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
         texture_set_name,
         stack_name,
         uv_tile_name="",
-        strip_texture_set=False
+        strip_texture_set=False,
+        texture_set=None,
     ):
         """Create a new instance per image or UDIM sequence.
 
@@ -95,9 +123,12 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
         # set and set up a remapped product naming for it.
         suffix = ""
         if not strip_texture_set:
-            texture_set = substance_painter.textureset.TextureSet.from_name(
-                texture_set_name
-            )
+            if texture_set is None:
+                texture_set = (
+                    substance_painter.textureset.TextureSet.from_name(
+                        texture_set_name
+                    )
+                )
             # More than one texture set, include texture set name
             suffix += f".{texture_set_name}"
             if texture_set.is_layered_material() and stack_name:
@@ -334,8 +365,11 @@ class CollectCustomExportPresetUrl(pyblish.api.InstancePlugin):
 
         config = instance.data["exportConfig"]
         export_config = copy.deepcopy(config)
+        export_presets = export_config.get("exportPresets")
+        if not export_presets:
+            return
         custom_export_preset = "Ayon_Custom_Preset"
-        for export_preset in export_config["exportPresets"]:
+        for export_preset in export_presets:
             export_preset["name"] = custom_export_preset
 
         export_config["defaultExportPreset"] = custom_export_preset
@@ -344,4 +378,4 @@ class CollectCustomExportPresetUrl(pyblish.api.InstancePlugin):
         for image_instance in instance:
 
             # Include the updated config
-            image_instance.data["exportConfig"] = export_config
+            image_instance.data["exportConfig"] = copy.deepcopy(export_config)

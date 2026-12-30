@@ -15,7 +15,7 @@ from ayon_substancepainter.api.pipeline import (
     get_instances,
     set_instance,
     set_instances,
-    remove_instance
+    remove_instances,
 )
 from ayon_substancepainter.api.lib import (
     get_export_presets,
@@ -52,7 +52,7 @@ class CreateTextures(Creator):
             "exportSize",
             "exportPadding",
             "exportDilationDistance",
-            "useCustomExportPreset",
+            "allowSkippedMaps",
             "exportChannel",
             "exportTextureSets",
             "flattenTextureSets"
@@ -116,8 +116,8 @@ class CreateTextures(Creator):
         set_instances(instance_data_by_id, update=True)
 
     def remove_instances(self, instances):
+        remove_instances([instance["instance_id"] for instance in instances])
         for instance in instances:
-            remove_instance(instance["instance_id"])
             self._remove_instance_from_context(instance)
 
     # Helper methods (this might get moved into Creator class)
@@ -171,6 +171,7 @@ class CreateTextures(Creator):
     def get_export_channel_items(
         self,
         export_preset_url: str | None = None,
+        export_presets: dict[str, str] | None = None,
     ) -> dict[str, str]:
         """Return the channels the Output Template exports.
 
@@ -193,7 +194,7 @@ class CreateTextures(Creator):
                 "Displacement": "Displacement",
                 "Glossiness": "Glossiness",
                 "Anisotropylevel": "Anisotropy Level",
-                "AO": "Ambient Occulsion",
+                "AO": "Ambient Occlusion",
                 "Anisotropyangle": "Anisotropy Angle",
                 "Transmissive": "Transmissive",
                 "Reflection": "Reflection",
@@ -216,7 +217,9 @@ class CreateTextures(Creator):
 
         preset = None
         if export_preset_url:
-            preset = get_resource_export_preset(export_preset_url)
+            preset = get_resource_export_preset(
+                export_preset_url, export_presets=export_presets
+            )
 
         # no preset -> use all channels from settings
         if preset is None:
@@ -239,7 +242,10 @@ class CreateTextures(Creator):
         self,
         export_preset_url: str | None = None,
     ) -> list[AbstractAttrDef]:
-        export_channel_enum = self.get_export_channel_items(export_preset_url)
+        export_presets = get_export_presets()
+        export_channel_enum = self.get_export_channel_items(
+            export_preset_url, export_presets=export_presets
+        )
         export_texture_set_enum = {
             texture_set.name(): texture_set.name()
             for texture_set in substance_painter.textureset.all_texture_sets()
@@ -262,10 +268,10 @@ class CreateTextures(Creator):
                     label="Export Texture Set(s)",
                     tooltip="Choose the texture set(s) which "
                             "you want to export. If no sets are "
-                            "are selected then all texture sets "
+                            "selected then all texture sets "
                             "will be exported."),
             EnumDef("exportPresetUrl",
-                    items=get_export_presets(),
+                    items=export_presets,
                     label="Output Template",
             ),
             EnumDef("exportChannel",

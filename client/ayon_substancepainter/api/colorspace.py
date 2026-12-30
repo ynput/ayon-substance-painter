@@ -9,6 +9,7 @@ More information see:
 
 """  # noqa E501
 import copy
+import os
 
 import substance_painter.export
 
@@ -104,10 +105,10 @@ def get_project_channel_data():
         # Return the basename of the single output path we defined
         result = substance_painter.export.list_project_textures(config_)
         path = next(iter(result.values()))[0]
+        stem = os.path.splitext(os.path.basename(path))[0]
         return {
-            # strip extension, path slashes and also the starting `_`
-            # from our filename (to ensure it at least has some filename)
-            "colorSpace": path.strip("/\\.exr")[1:],
+            # strip the starting `_` placeholder from our filename
+            "colorSpace": stem.removeprefix("_"),
         }
 
     # Query for each type of channel (color and data)
