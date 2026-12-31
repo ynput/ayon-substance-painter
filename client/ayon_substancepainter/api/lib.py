@@ -276,7 +276,7 @@ def _templates_to_regex(templates,
         "$udim": "([0-9]{4})",
         # Added in Substance Painter 11.0.0. Unnamed tiles export an empty
         # name, so an empty string must match too.
-        "$uvTileName": "|".join(tile_names),
+        "$uvTileName": "|".join(re.escape(tile) for tile in tile_names),
     }
 
     # Turn the templates into regexes
@@ -416,6 +416,11 @@ def get_parsed_export_maps(config, strip_texture_set=False):
             Note: if template had slashes (folders) then `output` will too.
                   So `output` might include a folder.
 
+    Args:
+        config (dict): Substance Painter export configuration.
+        strip_texture_set (bool): Strip `$textureSet` from templates when
+            flattening texture sets.
+
     Returns:
         dict: [texture_set, stack]: {template: [file1_data, file2_data]}
 
@@ -428,9 +433,12 @@ def get_parsed_export_maps(config, strip_texture_set=False):
     templates = get_export_templates(config, strip_folder=False)
 
     # Get all color spaces set for the current project
-    project_colorspaces = set(
-        data["colorSpace"] for data in get_project_channel_data().values()
-    )
+    project_colorspaces = {
+        data["colorSpace"]
+        for data in get_project_channel_data().values()
+        if data and data.get("colorSpace")
+    }
+    project_colorspaces.update(output_colorspaces.values())
 
     # Get current project mesh path and project path to explicitly match
     # the $mesh and $project tokens
@@ -753,20 +761,26 @@ def prompt_new_file_with_mesh(mesh_filepath):
 
 def get_resource_export_preset(
     export_preset_name: str,
+    export_presets: dict[str, str] | None = None,
 ) -> substance_painter.export.ResourceExportPreset | None:
     """Return the resource export preset for an Output Template url.
 
     Args:
         export_preset_name: Export preset url, as returned by
             `get_export_presets`.
+        export_presets: Optional pre-fetched mapping from `get_export_presets`
+            to avoid repeated shelf scans.
 
     Returns:
         Optional[substance_painter.export.ResourceExportPreset]: The export
-            preset, or None for built-in presets which are not resources.
+            preset, or None for built-in or missing presets.
 
     """
-    export_presets = get_export_presets()
-    export_preset_nice_name = export_presets[export_preset_name]
+    if export_presets is None:
+        export_presets = get_export_presets()
+    export_preset_nice_name = export_presets.get(export_preset_name)
+    if export_preset_nice_name is None:
+        return None
     resource_presets = substance_painter.export.list_resource_export_presets()
     return next(
         (
@@ -863,13 +877,13 @@ def set_layer_stack_opacity(node_ids, channel_types):
         for channel in channel_types:
             channel = channel.replace("_", "")
             chan = getattr(substance_painter.textureset.ChannelType, channel)
-            original_opacity_values.append((chan, node.get_opacity(chan)))
+            original_opacity_values.append(
+                (node, chan, node.get_opacity(chan))
+            )
     try:
-        for node in excluded_nodes:
-            for channel, _ in original_opacity_values:
-                node.set_opacity(0.0, channel)
+        for node, channel, _ in original_opacity_values:
+            node.set_opacity(0.0, channel)
         yield
     finally:
-        for node in excluded_nodes:
-            for channel, opacity in original_opacity_values:
-                node.set_opacity(opacity, channel)
+        for node, channel, opacity in original_opacity_values:
+            node.set_opacity(opacity, channel)

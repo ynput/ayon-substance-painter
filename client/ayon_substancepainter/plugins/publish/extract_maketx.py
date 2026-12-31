@@ -2,7 +2,7 @@ import copy
 import os
 from typing import TYPE_CHECKING
 
-from ayon_core.pipeline import KnownPublishError, publish
+from ayon_core.pipeline import PublishError, publish
 from ayon_core.lib import (
     ToolNotFoundError,
     get_oiio_tool_args,
@@ -22,7 +22,7 @@ def convert_to_tx(
     colorspace=None,
     target_colorspace=None,
     staging_dir=None,
-    log=None
+    log=None,
 ):
     """Process the texture.
 
@@ -45,7 +45,7 @@ def convert_to_tx(
     try:
         maketx_args = get_oiio_tool_args("maketx")
     except ToolNotFoundError:
-        raise KnownPublishError(
+        raise PublishError(
             "OpenImageIO is not available on the machine")
 
     # Define .tx filepath in staging if source file is not .tx
@@ -89,11 +89,13 @@ def convert_to_tx(
     env = os.environ.copy()
     env.pop("OCIO", None)
 
-    log.info(" ".join(subprocess_args))
+    if log is not None:
+        log.info(" ".join(subprocess_args))
     try:
         run_subprocess(subprocess_args, env=env)
     except Exception:
-        log.error("Texture maketx conversion failed", exc_info=True)
+        if log is not None:
+            log.error("Texture maketx conversion failed", exc_info=True)
         raise
 
     return destination
@@ -168,8 +170,10 @@ class ExtractMakeTX(publish.Extractor,
             ocio_config_path: str = colorspace_data["config"]["path"]
             roles = get_ocio_config_colorspaces(ocio_config_path)["roles"]
             target_colorspace = roles["scene_linear"]["colorspace"]
-            if colorspace != roles.get("data", {}).get("colorspace"):
+            is_data = colorspace == roles.get("data", {}).get("colorspace")
+            if not is_data:
                 colorspace_data["colorspace"] = target_colorspace
+            tx_ocio_config_path = None if is_data else ocio_config_path
 
             source_files = representation["files"]
             is_sequence = isinstance(source_files, (list, tuple))
@@ -185,11 +189,11 @@ class ExtractMakeTX(publish.Extractor,
                 self.log.debug(f"Converting to .tx: {source_filepath}")
                 tx_filepath = convert_to_tx(
                     source_filepath,
-                    ocio_config_path=ocio_config_path,
+                    ocio_config_path=tx_ocio_config_path,
                     colorspace=colorspace,
                     target_colorspace=target_colorspace,
                     staging_dir=staging_dir,
-                    log=self.log
+                    log=self.log,
                 )
                 tx_filename = os.path.basename(tx_filepath)
                 tx_files.append(tx_filename)

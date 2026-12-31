@@ -358,7 +358,7 @@ def set_container_metadata(object_name, container_data, update=False):
         existing_data.update(container_data)  # mutable dict, in-place update
     else:
         containers[object_name] = container_data
-    metadata.set("containers", containers)
+    metadata.set(OPENPYPE_METADATA_CONTAINERS_KEY, containers)
 
 
 def remove_container_metadata(object_name):
@@ -367,7 +367,7 @@ def remove_container_metadata(object_name):
     containers = metadata.get(OPENPYPE_METADATA_CONTAINERS_KEY)
     if containers:
         containers.pop(object_name, None)
-        metadata.set("containers", containers)
+        metadata.set(OPENPYPE_METADATA_CONTAINERS_KEY, containers)
 
 
 def set_instance(instance_id, instance_data, update=False):
@@ -391,20 +391,28 @@ def set_instances(instance_data_by_id, update=False):
 
     for instance_id, instance_data in instance_data_by_id.items():
         if update:
-            existing_data = instances.get(instance_id, {})
+            existing_data = instances.setdefault(instance_id, {})
             existing_data.update(instance_data)
         else:
             instances[instance_id] = instance_data
 
-    metadata.set("instances", instances)
+    metadata.set(OPENPYPE_METADATA_INSTANCES_KEY, instances)
+
+
+def remove_instances(instance_ids):
+    """Remove metadata for multiple instances in a single read/write."""
+    if not instance_ids:
+        return
+    metadata = substance_painter.project.Metadata(OPENPYPE_METADATA_KEY)
+    instances = metadata.get(OPENPYPE_METADATA_INSTANCES_KEY) or {}
+    for instance_id in instance_ids:
+        instances.pop(instance_id, None)
+    metadata.set(OPENPYPE_METADATA_INSTANCES_KEY, instances)
 
 
 def remove_instance(instance_id):
-    """Helper method to remove the data for a specific container"""
-    metadata = substance_painter.project.Metadata(OPENPYPE_METADATA_KEY)
-    instances = metadata.get(OPENPYPE_METADATA_INSTANCES_KEY) or {}
-    instances.pop(instance_id, None)
-    metadata.set("instances", instances)
+    """Helper method to remove the data for a specific instance."""
+    remove_instances([instance_id])
 
 
 def get_instances_by_id():
