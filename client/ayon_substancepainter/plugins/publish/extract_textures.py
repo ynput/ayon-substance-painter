@@ -1,7 +1,12 @@
+import os
+
 import substance_painter.project
 import substance_painter.export
-from ayon_core.pipeline import KnownPublishError, publish
-from ayon_substancepainter.api.lib import set_layer_stack_opacity
+from ayon_core.pipeline import PublishError, publish
+from ayon_substancepainter.api.lib import (
+    get_missing_export_maps,
+    set_layer_stack_opacity,
+)
 
 
 class ExtractTextures(publish.Extractor,
@@ -58,7 +63,7 @@ class ExtractTextures(publish.Extractor,
             instance (pyblish.api.Instance): The instance to export.
 
         Raises:
-            KnownPublishError: If the export fails.
+            PublishError: If the export fails.
         """
         config = instance.data["exportConfig"]
         creator_attrs = instance.data["creator_attributes"]
@@ -68,11 +73,12 @@ class ExtractTextures(publish.Extractor,
             result = substance_painter.export.export_project_textures(config)
 
             if result.status != substance_painter.export.ExportStatus.Success:
-                raise KnownPublishError(
+                raise PublishError(
                     "Failed to export texture set: {}".format(result.message)
                 )
 
             # Log what files we generated
+            generated_files = set()
             for (texture_set_name, stack_name), maps in (
                 result.textures.items()
             ):
@@ -82,3 +88,21 @@ class ExtractTextures(publish.Extractor,
                 )
                 for texture_map in maps:
                     self.log.info(f"Exported texture: {texture_map}")
+                    generated_files.add(os.path.normpath(texture_map))
+
+        if creator_attrs.get("allowSkippedMaps", True):
+            for image_instance, missing in get_missing_export_maps(
+                instance, generated_files
+            ):
+                for filepath in missing:
+                    self.log.warning(f"Missing texture: {filepath}")
+                self.log.warning(
+                    f"Disabling texture instance: {image_instance}"
+                )
+                image_instance.data["active"] = False
+                image_instance.data["publish"] = False
+                image_instance.data["integrate"] = False
+                representation = next(
+                    iter(image_instance.data["representations"])
+                )
+                representation.setdefault("tags", []).append("delete")
