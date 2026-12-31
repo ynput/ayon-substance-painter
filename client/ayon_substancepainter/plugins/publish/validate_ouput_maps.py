@@ -6,7 +6,10 @@ import pyblish.api
 import substance_painter.export
 
 from ayon_core.pipeline import PublishValidationError
-from ayon_substancepainter.api.lib import map_includes_channel
+from ayon_substancepainter.api.lib import (
+    get_missing_export_maps,
+    map_includes_channel,
+)
 
 
 class ValidateOutputMaps(pyblish.api.InstancePlugin):
@@ -37,6 +40,17 @@ class ValidateOutputMaps(pyblish.api.InstancePlugin):
                 "Invalid Channel(s): {} found in texture set {}".format(
                     invalid_channels, instance.name
                 ))
+
+        creator_attributes = instance.data.get("creator_attributes", {})
+        allow_skipped_maps = creator_attributes.get("allowSkippedMaps", True)
+        if allow_skipped_maps:
+            self.log.debug(
+                "Skipping dry-run export validation because "
+                "'allowSkippedMaps' is enabled; missing maps will be "
+                "filtered after export."
+            )
+            return
+
         parameters = config["exportParameters"][0]["parameters"]
         parameters["sizeLog2"] = [1, 1]     # output 2x2 images (smallest)
         parameters["paddingAlgorithm"] = "passthrough"  # no dilation (faster)
@@ -54,46 +68,12 @@ class ValidateOutputMaps(pyblish.api.InstancePlugin):
                 # Directly clean up our temporary export
                 os.remove(texture_map)
 
-        creator_attributes = instance.data.get("creator_attributes", {})
-        allow_skipped_maps = creator_attributes.get("allowSkippedMaps", True)
-        error_report_missing = []
-        for image_instance in instance:
+        missing_maps = get_missing_export_maps(instance, generated_files)
+        for _image_instance, missing in missing_maps:
+            for filepath in missing:
+                self.log.warning(f"Missing texture: {filepath}")
 
-            # Confirm whether the instance has its expected files generated.
-            # We assume there's just one representation and that it is
-            # the actual texture representation from the collector.
-            representation = next(iter(image_instance.data["representations"]))
-            staging_dir = representation["stagingDir"]
-            filenames = representation["files"]
-            if not isinstance(filenames, (list, tuple)):
-                # Convert single file to list
-                filenames = [filenames]
-
-            missing = []
-            for filename in filenames:
-                filepath = os.path.join(staging_dir, filename)
-                filepath = os.path.normpath(filepath)
-                if filepath not in generated_files:
-                    self.log.warning(f"Missing texture: {filepath}")
-                    missing.append(filepath)
-
-            if not missing:
-                continue
-
-            if allow_skipped_maps:
-                # TODO: This is changing state on the instance's which
-                #   should not be done during validation.
-                self.log.warning(f"Disabling texture instance: "
-                                 f"{image_instance}")
-                image_instance.data["active"] = False
-                image_instance.data["publish"] = False
-                image_instance.data["integrate"] = False
-                representation.setdefault("tags", []).append("delete")
-                continue
-            else:
-                error_report_missing.append((image_instance, missing))
-
-        if error_report_missing:
+        if missing_maps:
 
             message = (
                 "The Texture Set skipped exporting some output maps which are "
@@ -106,7 +86,7 @@ class ValidateOutputMaps(pyblish.api.InstancePlugin):
                 ""
             )
 
-            for image_instance, missing in error_report_missing:
+            for image_instance, missing in missing_maps:
                 missing_str = ", ".join(missing)
                 message += f"- **{image_instance}** skipped: {missing_str}\n"
 
