@@ -1,32 +1,17 @@
 import copy
 import os
-import weakref
 
 import pyblish.api
 import ayon_api
 
 import substance_painter.textureset
-from ayon_core.pipeline import tempdir
-from ayon_substancepainter.api.colorspace import get_project_channel_data
+from ayon_core.pipeline import PublishError, tempdir
 from ayon_substancepainter.api.lib import (
     get_parsed_export_maps,
     get_filtered_export_preset,
     strip_template
 )
 from ayon_core.pipeline.create import get_product_name
-
-
-_CONTEXT_CACHE = {}
-
-
-def _get_context_cache(context):
-    key = id(context)
-    cache = _CONTEXT_CACHE.get(key)
-    if cache is None:
-        cache = {}
-        _CONTEXT_CACHE[key] = cache
-        weakref.finalize(context, _CONTEXT_CACHE.pop, key, None)
-    return cache
 
 
 class CollectTextureSet(pyblish.api.InstancePlugin):
@@ -43,7 +28,6 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
     def process(self, instance):
 
         context = instance.context
-        cache = _get_context_cache(context)
         config = self.get_export_config(instance)
         create_context = context.data.get("create_context")
         project_name = context.data["projectName"]
@@ -74,13 +58,7 @@ class CollectTextureSet(pyblish.api.InstancePlugin):
         instance.data["exportConfig"] = config
         strip_texture_set = instance.data["creator_attributes"].get(
             "flattenTextureSets", False)
-        if "channel_data" not in cache:
-            cache["channel_data"] = get_project_channel_data()
-        maps = get_parsed_export_maps(
-            config,
-            strip_texture_set,
-            channel_data=cache["channel_data"],
-        )
+        maps = get_parsed_export_maps(config, strip_texture_set)
         # Let's break the instance into multiple instances to integrate
         # a product per generated texture or texture UDIM sequence
         for (texture_set_name, stack_name), template_maps in maps.items():
@@ -383,7 +361,10 @@ class CollectCustomExportPresetUrl(pyblish.api.InstancePlugin):
         export_config = copy.deepcopy(config)
         export_presets = export_config.get("exportPresets")
         if not export_presets:
-            return
+            raise PublishError(
+                "Flatten Texture Sets is not supported with built-in "
+                "output templates. Please select a custom export preset."
+            )
         custom_export_preset = "Ayon_Custom_Preset"
         for export_preset in export_presets:
             export_preset["name"] = custom_export_preset

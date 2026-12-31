@@ -375,7 +375,7 @@ def strip_template(template, strip="._ "):
     return result
 
 
-def get_parsed_export_maps(config, strip_texture_set=False, channel_data=None):
+def get_parsed_export_maps(config, strip_texture_set=False):
     """Return Export Config's expected output textures with parsed data.
 
     This tries to parse the texture outputs using a Python API export config.
@@ -420,8 +420,6 @@ def get_parsed_export_maps(config, strip_texture_set=False, channel_data=None):
         config (dict): Substance Painter export configuration.
         strip_texture_set (bool): Strip `$textureSet` from templates when
             flattening texture sets.
-        channel_data (dict, optional): Pre-fetched mapping from
-            `get_project_channel_data()` to avoid repeated colorspace probes.
 
     Returns:
         dict: [texture_set, stack]: {template: [file1_data, file2_data]}
@@ -435,11 +433,9 @@ def get_parsed_export_maps(config, strip_texture_set=False, channel_data=None):
     templates = get_export_templates(config, strip_folder=False)
 
     # Get all color spaces set for the current project
-    if channel_data is None:
-        channel_data = get_project_channel_data()
     project_colorspaces = {
         data["colorSpace"]
-        for data in channel_data.values()
+        for data in get_project_channel_data().values()
         if data and data.get("colorSpace")
     }
     project_colorspaces.update(output_colorspaces.values())

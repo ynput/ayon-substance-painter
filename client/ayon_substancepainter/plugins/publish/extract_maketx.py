@@ -1,5 +1,4 @@
 import copy
-import functools
 import os
 from typing import TYPE_CHECKING
 
@@ -15,11 +14,6 @@ from ayon_core.pipeline.colorspace import (
 
 if TYPE_CHECKING:
     from ayon_core.pipeline.create import CreatedInstance
-
-
-@functools.lru_cache(maxsize=None)
-def _get_ocio_config_colorspaces(ocio_config_path: str):
-    return get_ocio_config_colorspaces(ocio_config_path)
 
 
 def convert_to_tx(
@@ -174,7 +168,7 @@ class ExtractMakeTX(publish.Extractor,
 
             colorspace: str = colorspace_data["colorspace"]
             ocio_config_path: str = colorspace_data["config"]["path"]
-            roles = _get_ocio_config_colorspaces(ocio_config_path)["roles"]
+            roles = get_ocio_config_colorspaces(ocio_config_path)["roles"]
             target_colorspace = roles["scene_linear"]["colorspace"]
             is_data = colorspace == roles.get("data", {}).get("colorspace")
             if not is_data:
